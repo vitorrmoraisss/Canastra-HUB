@@ -250,7 +250,9 @@ def remover_evento(request, evento_id):
             return redirect('eventos:listar_eventos')
 
     if request.method == 'POST':
-        evento.delete()
+        # Soft delete: preserva inscrições e presenças para histórico.
+        evento.isActive = False
+        evento.save(update_fields=['isActive'])
         messages.success(request, 'Evento removido com sucesso.')
         return redirect('eventos:listar_eventos')
 

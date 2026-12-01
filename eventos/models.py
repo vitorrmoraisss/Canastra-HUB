@@ -1,9 +1,20 @@
 from django.db import models
+from django.db.models import F, Q
+
+from core.auditoria import RastreavelModel
 from core.models import UsuarioBase, Hub
 from empresa.models import Empresa
 
 
-class Evento(models.Model):
+
+class AtivosManager(models.Manager):
+    """Manager padrão: oculta registros removidos (soft delete via isActive)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(isActive=True)
+
+
+class Evento(RastreavelModel):
     nome_evento = models.CharField(max_length=100)
     data_evento_inicio = models.DateField(blank=True, null=True)
     data_evento_fim = models.DateField(blank=True, null=True)
@@ -12,7 +23,11 @@ class Evento(models.Model):
     publico_evento = models.CharField(max_length=255, blank=True, null=True)
     descricao_evento = models.TextField(max_length=500, blank=True, null=True)
     vagas_disponiveis = models.PositiveIntegerField(default=0)
-    isActivate = models.BooleanField(default=True)
+    isActive = models.BooleanField(default=True)
+
+    # `objects` oculta removidos; `todos` inclui os inativos (relatórios/admin).
+    objects = AtivosManager()
+    todos = models.Manager()
     empresa = models.ForeignKey(
         Empresa,
         on_delete=models.SET_NULL,
@@ -33,6 +48,16 @@ class Evento(models.Model):
         verbose_name = 'Evento'
         verbose_name_plural = 'Eventos'
         ordering = ['-data_evento_inicio']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(data_evento_fim__isnull=True) | Q(data_evento_inicio__isnull=True)
+                | Q(data_evento_fim__gte=F('data_evento_inicio')),
+                name='evento_fim_depois_inicio',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['isActive', 'data_evento_inicio'], name='evento_ativo_data_idx'),
+        ]
 
     def __str__(self):
         return f"{self.nome_evento}"
@@ -54,7 +79,7 @@ class Evento(models.Model):
         return self.inscritos_count >= self.vagas_disponiveis
 
 
-class InscricaoEvento(models.Model):
+class InscricaoEvento(RastreavelModel):
     STATUS_PRESENCA = [
         ('pendente', 'Pendente'),
         ('presente', 'Presente'),
@@ -65,6 +90,7 @@ class InscricaoEvento(models.Model):
         Evento,
         on_delete=models.CASCADE,
         related_name='inscricoes',
+        db_index=False,  # coberto por índice único/composto
     )
     usuario = models.ForeignKey(
         UsuarioBase,
