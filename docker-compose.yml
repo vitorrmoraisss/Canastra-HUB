@@ -49,6 +49,21 @@ services:
       - PYTHONUNBUFFERED=1
     restart: unless-stopped
 
+  # Tarefas periódicas: no-show de reservas e limpeza de tokens 2FA expirados
+  noshow:
+    build: .
+    command: python manage.py verificar_noshow --loop 300
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: ".env"
+    environment:
+      - DB_HOST=db
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   media_data:
