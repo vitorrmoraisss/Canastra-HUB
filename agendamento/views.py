@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.utils.dateparse import parse_datetime
 from django.utils import timezone
 from django.core.signing import TimestampSigner, BadSignature, SignatureExpired
+from django.db import IntegrityError, transaction
 
 from .models import Reserva, ConfiguracaoAgendamento
 from .services import GoogleAgendaService
@@ -141,7 +142,15 @@ def realizar_reserva(request):
 
         nova_reserva.google_event_id = google_id
         nova_reserva.linha_planilha = linha_planilha
-        nova_reserva.save()
+        try:
+            # A constraint do banco barra reserva confirmada sobreposta
+            # criada entre a checagem acima e este save.
+            with transaction.atomic():
+                nova_reserva.save()
+        except IntegrityError:
+            messages.error(
+                request, "Esta sala acabou de ser reservada para o período selecionado.")
+            return redirect('agendamento:realizar_reserva')
 
         notificar_aprovacoes_pendentes(nova_reserva, request, config)
 
@@ -154,6 +163,7 @@ def realizar_reserva(request):
 
 @login_required
 def minhas_reservas(request):
+    processar_noshow_banco()
     tipo_perfil = request.session.get('perfil')
 
     if tipo_perfil == 'admin':
@@ -168,6 +178,7 @@ def minhas_reservas(request):
 
 @login_required
 def api_reservas_calendario(request):
+    processar_noshow_banco()
     reservas = Reserva.objects.filter(status='confirmada')
     eventos_json = []
 
@@ -267,7 +278,13 @@ def editar_reserva(request, reserva_id):
         reserva.sala = sala
         reserva.inicio = inicio
         reserva.fim = fim
-        reserva.save()
+        try:
+            with transaction.atomic():
+                reserva.save()
+        except IntegrityError:
+            messages.error(
+                request, "Esta sala já está preenchida para este horário por outro utilizador.")
+            return redirect('agendamento:editar_reserva', reserva_id=reserva.id)
 
         messages.success(
             request, "Agendamento modificado com sucesso!")
@@ -528,10 +545,17 @@ def processar_aprovacao_email(request, token):
         reserva_id, tipo_aprovador, acao = conteudo.split(':')
         reserva = get_object_or_404(Reserva, id=reserva_id)
 
+        config = ConfiguracaoAgendamento.get_config()
         if tipo_aprovador == 'hub':
             reserva.aprovado_hub = acao
+            reserva.aprovado_hub_em = timezone.now()
+            reserva.aprovado_hub_por = config.email_hub
         elif tipo_aprovador == 'professor':
             reserva.aprovado_professor = acao
+            reserva.aprovado_professor_em = timezone.now()
+            # O link vai para os dois professores; não dá para saber qual clicou.
+            reserva.aprovado_professor_por = ', '.join(
+                e for e in (config.email_professor_1, config.email_professor_2) if e)
 
         if acao == 'Rejeitado':
             reserva.status = 'cancelada'
@@ -543,7 +567,14 @@ def processar_aprovacao_email(request, token):
             else:
                 mensagem_texto = "Sua aprovação foi registrada! Aguardando a validação da outra pendência."
 
-        reserva.save()
+        try:
+            with transaction.atomic():
+                reserva.save()
+        except IntegrityError:
+            return render(request, 'agendamento/mensagem_agendamento.html', {
+                'sucesso': False,
+                'mensagem': "Não foi possível confirmar: já existe outra reserva confirmada para esta sala neste horário."
+            })
 
         return render(request, 'agendamento/mensagem_agendamento.html', {
             'sucesso': True,
