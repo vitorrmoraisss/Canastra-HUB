@@ -272,7 +272,9 @@ def remover_treinamento(request, treinamento_id):
             return redirect('treinamento:listar_treinamentos')
 
     if request.method == 'POST':
-        treinamento.delete()
+        # Soft delete: preserva inscrições e presenças para histórico.
+        treinamento.isActive = False
+        treinamento.save(update_fields=['isActive'])
         messages.success(request, 'Treinamento removido com sucesso.')
         return redirect('treinamento:listar_treinamentos')
 

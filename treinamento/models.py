@@ -1,8 +1,19 @@
 from django.db import models
+from django.db.models import F, Q
+
+from core.auditoria import RastreavelModel
 from core.models import UsuarioBase, Hub
 from empresa.models import Empresa
 
-class Treinamento(models.Model):
+
+class AtivosManager(models.Manager):
+    """Manager padrão: oculta registros removidos (soft delete via isActive)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(isActive=True)
+
+
+class Treinamento(RastreavelModel):
     nome = models.CharField(max_length=100)
     data_inicio = models.DateField(blank=True, null=True)
     data_fim = models.DateField(blank=True, null=True)
@@ -17,17 +28,33 @@ class Treinamento(models.Model):
         blank=True,
         related_name='treinamentos_criados',
     )
-    isActivate = models.BooleanField(default=True)
+    isActive = models.BooleanField(default=True)
+
+    # `objects` oculta removidos; `todos` inclui os inativos (relatórios/admin).
+    objects = AtivosManager()
+    todos = models.Manager()
     tipo_setc = models.CharField(max_length=100, blank=True, null=True)  # apagar
     hub = models.ForeignKey(                                          # novo
         Hub, on_delete=models.SET_NULL,
         null=True, blank=True, related_name='treinamentos'
     )
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(data_fim__isnull=True) | Q(data_inicio__isnull=True)
+                | Q(data_fim__gte=F('data_inicio')),
+                name='treinamento_fim_depois_inicio',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['isActive', 'data_inicio'], name='treinamento_ativo_data_idx'),
+        ]
+
     def __str__(self):
         return self.nome
 
 
-class SessaoTreinamento(models.Model):         # novo — múltiplos horários
+class SessaoTreinamento(RastreavelModel):         # novo — múltiplos horários
     treinamento = models.ForeignKey(
         Treinamento, on_delete=models.CASCADE, related_name='sessoes'
     )
@@ -38,14 +65,14 @@ class SessaoTreinamento(models.Model):         # novo — múltiplos horários
         return f"{self.treinamento.nome} — {self.data} {self.horario}"
 
 
-class InscricaoTreinamento(models.Model):
+class InscricaoTreinamento(RastreavelModel):
     STATUS_PRESENCA = [
         ('pendente', 'Pendente'),
         ('presente', 'Presente'),
         ('ausente', 'Ausente'),
     ]
 
-    treinamento = models.ForeignKey(Treinamento, on_delete=models.CASCADE, related_name='inscricoes')
+    treinamento = models.ForeignKey(Treinamento, on_delete=models.CASCADE, related_name='inscricoes', db_index=False)
     usuario = models.ForeignKey(UsuarioBase, on_delete=models.CASCADE)
     data_inscricao = models.DateTimeField(auto_now_add=True)
     presenca = models.CharField(max_length=10, choices=STATUS_PRESENCA, default='pendente')
@@ -56,8 +83,8 @@ class InscricaoTreinamento(models.Model):
     def __str__(self):
         return f"{self.usuario.email} → {self.treinamento.nome}"
     
-class ListaEspera(models.Model):
-    treinamento = models.ForeignKey(Treinamento, on_delete=models.CASCADE, related_name='lista_espera')
+class ListaEspera(RastreavelModel):
+    treinamento = models.ForeignKey(Treinamento, on_delete=models.CASCADE, related_name='lista_espera', db_index=False)
     usuario = models.ForeignKey(UsuarioBase, on_delete=models.CASCADE)
     data_entrada = models.DateTimeField(auto_now_add=True)
 
