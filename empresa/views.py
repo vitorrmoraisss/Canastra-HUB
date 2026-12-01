@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.shortcuts import render, redirect
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_http_methods
@@ -163,35 +164,37 @@ def criar_empresa(request):
     if Empresa.objects.filter(cnpj=cnpj).exists():
         return _erro_cadastro(request, 'Já existe uma empresa cadastrada com este CNPJ.')
 
-    user = UsuarioBase.objects.create_user(
-        email=email,
-        password=senha,
-        nome=nomefantasia,
-        tipo='empresa'
-    )
-    if foto_empresa:
-        user.foto = foto_empresa
-        user.save()
+    # Conta e empresa na mesma transação: nunca sobra login sem perfil.
+    with transaction.atomic():
+        user = UsuarioBase.objects.create_user(
+            email=email,
+            password=senha,
+            nome=nomefantasia,
+            tipo='empresa'
+        )
+        if foto_empresa:
+            user.foto = foto_empresa
+            user.save()
 
-    empresa = Empresa.objects.create(
-        user=user,
-        nomefantasia=nomefantasia,
-        tipo_empresa=tipo_empresa,
-        razao_social=razao_social,
-        cnpj=cnpj,
-        telefone=telefone,
-        rua=rua,
-        cep=cep,
-        numero=numero,
-        complemento=complemento,
-        cidade=cidade,
-        estado=estado,
-        segmento=segmento,
-    )
+        empresa = Empresa.objects.create(
+            user=user,
+            nomefantasia=nomefantasia,
+            tipo_empresa=tipo_empresa,
+            razao_social=razao_social,
+            cnpj=cnpj,
+            telefone=telefone,
+            rua=rua,
+            cep=cep,
+            numero=numero,
+            complemento=complemento,
+            cidade=cidade,
+            estado=estado,
+            segmento=segmento,
+        )
 
-    # Associa hubs apenas quando há seleção válida
-    if hubs_validos:
-        empresa.hubs.set(hubs_validos)
+        # Associa hubs apenas quando há seleção válida
+        if hubs_validos:
+            empresa.hubs.set(hubs_validos)
 
     messages.success(request, 'Empresa cadastrada com sucesso!')
     return redirect('core:login')
