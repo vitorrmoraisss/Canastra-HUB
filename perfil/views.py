@@ -283,7 +283,8 @@ def atualizar_perfil(request):
             )
 
         elif tipo_perfil == 'empresa':
-            _atualizar_empresa(request, user)
+            with transaction.atomic():
+                _atualizar_empresa(request, user)
             messages.success(
                 request,
                 'Perfil da empresa atualizado com sucesso!'
@@ -360,15 +361,29 @@ def _atualizar_empresa(request, user):
     _atualizar_hubs_empresa(request, empresa)
 
 
-def _atualizar_hubs_empresa(request, empresa):
-    hubs_selecionados = request.POST.getlist('hubs')
-    hubs_ids = [int(h) for h in hubs_selecionados if h]
-    EmpresaHub.objects.filter(empresa=empresa).delete()
-    for hub_id in hubs_ids:
+def _ids_hubs_selecionados(request):
+    ids = set()
+    for valor in request.POST.getlist('hubs'):
         try:
-            EmpresaHub.objects.create(empresa=empresa, hub=Hub.objects.get(id=hub_id))
-        except Hub.DoesNotExist:
-            pass
+            ids.add(int(valor))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _atualizar_hubs_empresa(request, empresa):
+    # Sincroniza por diferença: mantém vínculos existentes (e seus ids),
+    # remove só os desmarcados e cria só os novos.
+    selecionados = set(
+        Hub.objects.filter(id__in=_ids_hubs_selecionados(request)).values_list('id', flat=True)
+    )
+    atuais = set(
+        EmpresaHub.objects.filter(empresa=empresa).values_list('hub_id', flat=True)
+    )
+    for vinculo in EmpresaHub.objects.filter(empresa=empresa).exclude(hub_id__in=selecionados):
+        vinculo.delete()  # delete individual dispara o post_delete do matching
+    for hub_id in selecionados - atuais:
+        EmpresaHub.objects.create(empresa=empresa, hub_id=hub_id)
 
 
 # ══════════════════════════════════════════
@@ -532,15 +547,19 @@ def _atualizar_usuario(request, user):
 
 
 def _atualizar_hubs_usuario(request, usuario):
-    hubs_selecionados = request.POST.getlist('hubs')
-    hubs_ids = [int(h) for h in hubs_selecionados if h]
-    UsuarioHub.objects.filter(usuario=usuario).delete()
-    for hub_id in hubs_ids:
-        try:
-            hub = Hub.objects.get(id=hub_id, isActive=True)
-        except Hub.DoesNotExist:
-            continue
-        UsuarioHub.objects.create(usuario=usuario, hub=hub)
+    # Sincroniza por diferença, igual a _atualizar_hubs_empresa.
+    selecionados = set(
+        Hub.objects.filter(
+            id__in=_ids_hubs_selecionados(request), isActive=True
+        ).values_list('id', flat=True)
+    )
+    atuais = set(
+        UsuarioHub.objects.filter(usuario=usuario).values_list('hub_id', flat=True)
+    )
+    for vinculo in UsuarioHub.objects.filter(usuario=usuario).exclude(hub_id__in=selecionados):
+        vinculo.delete()
+    for hub_id in selecionados - atuais:
+        UsuarioHub.objects.create(usuario=usuario, hub_id=hub_id)
 
 
 def _atualizar_experiencias(request, usuario):
