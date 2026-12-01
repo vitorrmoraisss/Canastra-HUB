@@ -435,6 +435,28 @@ class LoginTestCase(CoreTestSetupMixin, TestCase):
             'Usuário ou senha inválidos.'
         )
 
+    def test_login_usuario_sem_perfil_cria_perfil_e_marca_incompleto(self):
+        # Conta tipo 'usuario' sem registro Usuario (ex.: criada pelo seed antigo).
+        self.usuario.delete()
+
+        response = self._entrar_com_codigo()
+
+        self.assertRedirects(response, reverse('core:home'))
+        self.assertTrue(Usuario.objects.filter(user=self.user).exists())
+        self.assertTrue(self.client.session.get('incompleto'))
+
+    def test_login_empresa_sem_cadastro_de_empresa_e_bloqueado(self):
+        UsuarioBase.objects.create_user(
+            email='empresa-sem-dados@example.com', nome='Sem dados',
+            tipo='empresa', password=self.senha)
+
+        response = self.client.post(self.url, {
+            'txtEmail': 'empresa-sem-dados@example.com', 'txtSenha': self.senha})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Cadastro da empresa incompleto')
+        self.assertNotIn('2fa_usuario_id', self.client.session)
+
     def test_login_usuario_sem_area_interesse_marca_cadastro_incompleto(self):
         response = self._entrar_com_codigo()
 

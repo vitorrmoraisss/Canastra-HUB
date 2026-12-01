@@ -1,4 +1,7 @@
 import time
+
+from core.perfis import garantir_perfil
+from django.db import transaction
 from django.db.models import Q
 
 from django.shortcuts import render, redirect, get_object_or_404
@@ -666,91 +669,47 @@ def cadastro_usuario(request):
     # CRIAÇÃO DO USUÁRIO
     # =========================
 
-    user = UsuarioBase.objects.create_user(
-        email=email,
-        password=senha,
-        nome=nomeUser,
-        tipo='usuario'
-    )
+    # Conta, endereço e perfil na mesma transação: nunca sobra login sem perfil.
+    with transaction.atomic():
+        user = UsuarioBase.objects.create_user(
+            email=email,
+            password=senha,
+            nome=nomeUser,
+            tipo='usuario'
+        )
 
-    if foto_user:
-        user.foto = foto_user
-        user.save()
+        if foto_user:
+            user.foto = foto_user
+            user.save()
 
-    # =========================
-    # CRIAÇÃO DO ENDEREÇO
-    # =========================
+        # =========================
+        # CRIAÇÃO DO ENDEREÇO
+        # =========================
 
-    endereco = Endereco.objects.create(
-        cep=cep,
-        rua=rua,
-        numero=numero,
-        bairro=bairro,
-        complemento=complemento,
-        estado=estado,
-        cidade=cidade
-    )
+        endereco = Endereco.objects.create(
+            cep=cep,
+            rua=rua,
+            numero=numero,
+            bairro=bairro,
+            complemento=complemento,
+            estado=estado,
+            cidade=cidade
+        )
 
-    # =========================
-    # CRIAÇÃO DO PERFIL
-    # =========================
+        # =========================
+        # CRIAÇÃO DO PERFIL
+        # =========================
 
-    usuario = Usuario.objects.create(
-        user=user,
-        nome_social=nomeSocial or None,
-        data_nascimento=dataNasc,
-        genero=genero,
-        estado_civil=estadoCivil,
-        nacionalidade=nacionalidade,
-        telefone=telefone,
-        endereco=endereco,
-    )
-
-    request.session['usuario_email'] = usuario.user.email
-
-    messages.success(
-        request,
-        'Cadastro inicial realizado! Complete seu perfil profissional!'
-    )
-
-    return redirect('core:login')
-
-    if not Cidade.objects.filter(id=cidade_id).exists():
-        messages.error(request, 'Cidade inválida.')
-        return render_cadastro_usuario(request)
-
-    # Buscar os objetos Estado e Cidade no Banco
-    estado = Estado.objects.get(id=estado_id)
-    cidade = Cidade.objects.get(id=cidade_id).first()
-
-    # Criar usuário base
-    user = UsuarioBase.objects.create_user(
-        email=email,
-        password=senha,
-        nome=nomeUser,
-        tipo='usuario'
-    )
-
-    user.foto = foto_user
-    user.save()
-
-    # Cria usuario com os outros campos faltantes
-    usuario = Usuario.objects.create(
-        user=user,
-        nome_social=nomeSocial,
-        data_nascimento=dataNasc,
-        genero=genero,
-        estado_civil=estadoCivil,
-        nacionalidade=nacionalidade,
-        telefone=telefone,
-        cep=cep,
-        rua=rua,
-        numero=numero,
-        bairro=bairro,
-        estado=estado,
-        cidade=cidade,
-        complemento=complemento
-    )
+        usuario = Usuario.objects.create(
+            user=user,
+            nome_social=nomeSocial or None,
+            data_nascimento=dataNasc,
+            genero=genero,
+            estado_civil=estadoCivil,
+            nacionalidade=nacionalidade,
+            telefone=telefone,
+            endereco=endereco,
+        )
 
     request.session['usuario_email'] = usuario.user.email
 
@@ -758,6 +717,7 @@ def cadastro_usuario(request):
         request,
         'Cadastro inicial realizado! Complete seu perfil profissional!'
     )
+
     return redirect('core:login')
 
 
@@ -1230,6 +1190,12 @@ def logout(request):
     return redirect('core:home')
 
 
+def _cadastro_incompleto(usuario_base):
+    """Perfil de candidato sem área de interesse (o login já garantiu o perfil)."""
+    perfil = Usuario.objects.select_related('objetivo_profissional').get(user=usuario_base)
+    return perfil.area_interesse is None
+
+
 def finalizar_login(request, usuario):
     """Cria a sessão do usuário já autenticado (senha + 2FA)."""
     request.session.flush()
@@ -1247,9 +1213,7 @@ def finalizar_login(request, usuario):
     request.session['foto'] = foto
     request.session['perfil'] = usuario.tipo
     if usuario.tipo == "usuario":
-        tblusuario = Usuario.objects.get(user=usuario)
-        if tblusuario.area_interesse == None:
-            request.session['incompleto'] = True
+        request.session['incompleto'] = _cadastro_incompleto(usuario)
 
     request.session['id_atual'] = usuario.id
     request.session['email_atual'] = usuario.email
@@ -1310,6 +1274,11 @@ def login(request):
         else:
             usuario = None
 
+        if usuario is not None and not garantir_perfil(usuario):
+            messages.error(
+                request, 'Cadastro da empresa incompleto. Entre em contato com o suporte.')
+            return render(request, 'login.html', {'next': _destino_seguro(request, next_url) or ''})
+
         if usuario is not None:
             destino = _destino_seguro(request, next_url)
 
@@ -1342,28 +1311,6 @@ def login(request):
                 _limpar_pendencia_2fa(request)
                 messages.error(request, motivo)
                 return redirect('core:login')
-            if usuario.is_admin:
-                request.session['is_admin'] = usuario.is_admin
-            request.session['nome'] = usuario.nome
-            request.session['foto'] = foto
-            request.session['perfil'] = usuario.tipo
-            if usuario.tipo == "usuario":
-                tblusuario = Usuario.objects.get(user=usuario)
-                if tblusuario.area_interesse == None:
-                    request.session['incompleto'] = True
-
-            request.session['id_atual'] = usuario.id
-            request.session['email_atual'] = usuario.email
-
-            # HC-290: expiração da sessão após 15 minutos
-            request.session.set_expiry(900)
-            messages.success(request, 'Login realizado com sucesso!')
-
-            # Volta para a página de origem (validada) ou para a home
-            destino = _destino_seguro(request, next_url)
-            if destino:
-                return redirect(destino)
-            return redirect('core:home')
 
         else:
             messages.error(request, 'Usuário ou senha inválidos.')
