@@ -452,10 +452,11 @@ def candidatar_vaga(request, vaga_id):
         return redirect('vagas:detalhe_vaga', vaga_id=vaga.id)
 
     # Cria o registro apenas se ele não existir
-    if UsuarioVaga.objects.filter(vaga=vaga, usuario=usuario_perfil).exists():
+    # get_or_create + unique_candidatura evitam duplicata em clique duplo.
+    _, criada = UsuarioVaga.objects.get_or_create(vaga=vaga, usuario=usuario_perfil)
+    if not criada:
         messages.warning(request, "Você já está candidatado a esta vaga.")
     else:
-        UsuarioVaga.objects.create(vaga=vaga, usuario=usuario_perfil)
         messages.success(
             request, f"Candidatura à vaga '{vaga.cargo_vaga}' registrada com sucesso!")
 
