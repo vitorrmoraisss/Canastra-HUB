@@ -1,7 +1,8 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import UsuarioBase, Hub
+from core.models import UsuarioBase, Hub, Estado, Cidade
+from empresa.models import Empresa
 from .models import (
     Treinamento,
     InscricaoTreinamento,
@@ -31,7 +32,17 @@ class TreinamentoTestBase(TestCase):
             descricao_hub='Hub para testes'
         )
 
+        estado = Estado.objects.create(nome_estado='MG', sigla_estado='MG')
+        cidade = Cidade.objects.create(nome_cidade='Bambuí', estado_cidade=estado)
+        self.empresa_gestor = Empresa.objects.create(
+            user=self.gestor, nomefantasia='Gestor Teste', tipo_empresa='MEI',
+            razao_social='Gestor Ltda', cnpj='12345678000190',
+            telefone='3400000000', rua='Rua A', cep='38900000',
+            numero=1, cidade=cidade, estado=estado, segmento='TI',
+        )
+
         self.treinamento = Treinamento.objects.create(
+            empresa=self.empresa_gestor,
             nome='Treinamento Teste',
             vagas_disponiveis=2,
             hub=self.hub
