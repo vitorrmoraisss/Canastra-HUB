@@ -143,7 +143,10 @@ def alterarHub(request):
         foto_hub = request.FILES.get("fleFotoHub")
         descricao_hub = request.POST.get("txtDescricaoHub")
 
-        hub = Hub.objects.get(id=id)
+        if not str(id or '').isdigit():
+            messages.error(request, "Hub inválido")
+            return redirect('administrador:gerenciarHubs')
+        hub = get_object_or_404(Hub, id=id)
         if Hub.objects.filter(nome_hub=nome_hub).exclude(id=hub.id).exists():
             messages.error(request, "Essa Hub já existe")
             return redirect('administrador:gerenciarHubs')
@@ -240,7 +243,11 @@ def alterarSala(request):
         hub_ids = request.POST.getlist('selHub')
         imagens = request.FILES.getlist('fleImagensSala')
 
-        sala = Sala.objects.get(id=id)
+        if not str(id or '').isdigit():
+            messages.error(request, "Sala inválida")
+            return redirect('administrador:gerenciarSalas')
+        sala = get_object_or_404(Sala, id=id)
+        hub_ids = [h for h in hub_ids if str(h).isdigit()]
 
         if nome_sala:
             sala.nome_sala = nome_sala
@@ -270,7 +277,7 @@ def deletaSala(request, sala_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    sala = Sala.objects.get(id=sala_id)
+    sala = get_object_or_404(Sala, id=sala_id)
     if sala.isActive:
         sala.isActive = False
         sala.save()
@@ -289,7 +296,7 @@ def deletaSalaImagem(request, imagem_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    imagem = SalaImagem.objects.get(id=imagem_id)
+    imagem = get_object_or_404(SalaImagem, id=imagem_id)
     imagem.imagem.delete(save=False)
     imagem.delete()
     messages.success(request, "Imagem removida com sucesso!")
@@ -329,8 +336,8 @@ def cadastrarNoticias(request):
         )
 
         # 2. Se um Hub foi selecionado, cria o vínculo na NoticiaHub
-        if hub_id:
-            hub_obj = Hub.objects.get(id=hub_id)
+        hub_obj = Hub.objects.filter(id=hub_id).first() if str(hub_id or '').isdigit() else None
+        if hub_obj:
             NoticiaHub.objects.create(noticia=noticia, hub=hub_obj)
 
         messages.success(request, "Notícia cadastrada com sucesso!")
@@ -357,6 +364,10 @@ def alterarNoticias(request):
         imagem_noticia = request.FILES.get('fleImagemNoticia')
         hub_id = request.POST.get('selHub')  # ID vindo do select
 
+        if not str(id_noticia or '').isdigit() or (hub_id and not str(hub_id).isdigit()):
+            messages.error(request, "Notícia ou Hub inválido")
+            return redirect('administrador:gerenciarNoticias')
+
         try:
             noticia = Noticia.objects.get(id=id_noticia)
 
@@ -382,7 +393,7 @@ def alterarNoticias(request):
             # 3. Gerenciar vínculo na tabela NoticiaHub
             if hub_id:
                 # Se selecionou um Hub, cria ou atualiza o vínculo
-                hub_obj = Hub.objects.get(id=hub_id)
+                hub_obj = get_object_or_404(Hub, id=hub_id)
                 NoticiaHub.objects.update_or_create(
                     noticia=noticia,
                     defaults={'hub': hub_obj}
@@ -489,7 +500,7 @@ def detalhe_usuario(request, usuario_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    usuario_base = UsuarioBase.objects.get(id=usuario_id)
+    usuario_base = get_object_or_404(UsuarioBase, id=usuario_id)
 
     # Tenta buscar perfil estendido (candidato)
     try:
@@ -511,7 +522,7 @@ def desativar_usuario(request, usuario_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    usuario = UsuarioBase.objects.get(id=usuario_id)
+    usuario = get_object_or_404(UsuarioBase, id=usuario_id)
 
     if usuario.is_admin:
         messages.error(request, "Não é possível desativar um administrador.")
@@ -662,7 +673,7 @@ def cadastrar_empresa_admin(request):
         try:
             estado = Estado.objects.get(id=estado_id)
             cidade = Cidade.objects.get(id=cidade_id, estado_cidade=estado)
-        except (Estado.DoesNotExist, Cidade.DoesNotExist):
+        except (Estado.DoesNotExist, Cidade.DoesNotExist, ValueError):
             messages.error(request, 'Estado ou Cidade inválidos.')
             return redirect('administrador:cadastrar_empresa_admin')
 
