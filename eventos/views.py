@@ -35,7 +35,7 @@ def _redirect_next(request, default_view_name, **kwargs):
 # ──────────────────────────────────────────
 def listar_eventos(request):
     termo = request.GET.get('q', '').strip()
-    eventos = Evento.objects.select_related('hub').order_by('-data_evento_inicio')
+    eventos = Evento.objects.select_related('hub', 'empresa__user').order_by('-data_evento_inicio')
 
     if termo:
         eventos = eventos.filter(
