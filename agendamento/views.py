@@ -1,3 +1,4 @@
+from django.views.decorators.http import require_POST
 from datetime import datetime, timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -247,6 +248,14 @@ def editar_reserva(request, reserva_id):
                 request, "Esta sala já está preenchida para este horário por outro utilizador.")
             return redirect('agendamento:editar_reserva', reserva_id=reserva.id)
 
+        reserva.empresa_projeto = request.POST.get('empresa_projeto', '').strip()
+        reserva.finalidade = request.POST.get('finalidade', '').strip()
+        reserva.equipamentos = request.POST.get('equipamentos', '').strip()
+        reserva.observacoes = request.POST.get('observacoes', '').strip()
+        qtd = request.POST.get('quantidade_pessoas', '')
+        if qtd.isdigit() and int(qtd) > 0:
+            reserva.quantidade_pessoas = int(qtd)
+
         nome_usuario = obter_nome_usuario(reserva.usuario)
         titulo_evento = f"Sala {sala} - {nome_usuario} (Atualizado)"
 
@@ -299,6 +308,7 @@ def editar_reserva(request, reserva_id):
 
 
 @login_required
+@require_POST
 def excluir_reserva(request, reserva_id):
     tipo_perfil = request.session.get('perfil')
     if tipo_perfil != 'admin':

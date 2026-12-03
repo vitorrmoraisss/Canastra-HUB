@@ -143,4 +143,4 @@ class Reserva(RastreavelModel):
                 "A data/hora de término deve ser posterior à data/hora de início.")
 
     def __str__(self):
-        return f"{self.usuario.get_full_name() or self.usuario.email} - {self.get_sala_display()} ({self.inicio.strftime('%d/%m/%Y %H:%M')})"
+        return f"{self.usuario.nome or self.usuario.email} - {self.get_sala_display()} ({self.inicio.strftime('%d/%m/%Y %H:%M')})"
