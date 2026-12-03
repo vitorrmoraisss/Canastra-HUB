@@ -1392,27 +1392,12 @@ def recuperar_senha(request):
                         'uidb64': uidb64, 'token': token})
             )
 
-            corpo_email = render_to_string('email/recuperar_senha_email.html', {
+            enviar_email(usuario.email, 'recuperar_senha', {
                 'nome': usuario.nome,
-                'link': link,
+                'cta_texto': 'Redefinir minha senha',
+                'cta_link': link,
                 'expiracao_minutos': 30,
             })
-
-            try:
-                requests.post(
-                    settings.RECUPERACAO_URL,
-                    json={
-                        'secret': settings.RECUPERACAO_API_KEY,
-                        'para': usuario.email,
-                        'assunto': 'Redefinição de senha — Canastra HUB',
-                        'mensagem': corpo_email,
-                        'html': True,
-                    },
-                    timeout=10,
-                )
-            except requests.RequestException:
-                logging.exception(
-                    'Falha ao enviar e-mail de recuperação de senha')
 
         messages.success(request, mensagem_padrao)
         return redirect('core:login')
@@ -1448,10 +1433,10 @@ def redefinir_senha(request, uidb64, token):
                 request, 'A senha deve ter pelo menos 8 caracteres, com letras maiúsculas, minúsculas e números.')
             return render(request, 'nova_senha.html')
 
-            usuario.set_password(senha)
-            usuario.save()
-            # Senha nova: navegadores lembrados voltam a pedir o código
-            dois_fatores.revogar_dispositivos(usuario)
+        usuario.set_password(senha)
+        usuario.save()
+        # Senha nova: navegadores lembrados voltam a pedir o código
+        dois_fatores.revogar_dispositivos(usuario)
 
         messages.success(
             request, 'Senha redefinida com sucesso! Faça login com sua nova senha.')
