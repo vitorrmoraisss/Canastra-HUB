@@ -1036,9 +1036,116 @@ python manage.py check --deploy
 
 pode apresentar avisos relacionados a HTTPS, HSTS e cookies. A documentação de origem termina neste ponto, sem apresentar a descrição completa das causas e soluções para esses avisos.
 
-## 15. Estrutura de diretórios e boas práticas
+## 15. Arquitetura e estrutura de diretórios
 
-O documento de referência lista estes dois tópicos no sumário, mas não apresenta o conteúdo correspondente nas páginas disponibilizadas. Por isso, a estrutura real de diretórios e as boas práticas específicas do repositório devem ser documentadas após conferência com o código atual, evitando registrar caminhos ou procedimentos incorretos.
+O Canastra-HUB está organizado em aplicações Django independentes por domínio funcional. Cada aplicação concentra parte das regras de negócio, modelos, rotas, telas e testes relacionados à sua responsabilidade. As aplicações compartilham entidades e serviços disponibilizados principalmente pelo módulo `core`.
+
+### 15.1. Visão geral da estrutura
+
+A estrutura abaixo apresenta as principais pastas e arquivos da raiz do repositório:
+
+```text
+Canastra-HUB/
+├── administrador/
+├── agendamento/
+├── config/
+├── core/
+├── docs/
+├── empresa/
+├── eventos/
+├── marketplace/
+├── matching/
+├── media/
+├── perfil/
+├── resources/
+│   └── static/
+│       ├── css/
+│       ├── img/
+│       ├── js/
+│       └── json/
+├── sistema/
+├── treinamento/
+├── vagas/
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── docker-compose.yml
+├── manage.py
+├── mailer.js
+└── requirements.txt
+```
+
+### 15.2. Aplicações e módulos do sistema
+
+| Pasta / módulo | Responsabilidade |
+|---|---|
+| `administrador/` | Funcionalidades administrativas do portal. Inclui gerenciamento de informações institucionais do site, empresas, Hubs, notícias, salas, usuários e mensagens de contato, além de telas e rotas administrativas. |
+| `agendamento/` | Gerenciamento de reservas de espaços e salas. Contém regras de reserva, configurações, aprovação, check-in por QR Code e integração com a agenda do Google por meio do serviço `GoogleAgendaService`. |
+| `core/` | Núcleo compartilhado do sistema. Concentra entidades centrais, como usuários, endereços, cidades, estados, Hubs e interesses de compra, além de autenticação, cadastro, recuperação de senha, verificação em duas etapas, envio de e-mails, auditoria, sinais e validadores. |
+| `empresa/` | Cadastro e gerenciamento de empresas e seu relacionamento com Hubs. Também contém o modelo de produtos ofertados por empresas e funcionalidades relacionadas à gestão de vagas e candidatos pela empresa. |
+| `eventos/` | Cadastro, consulta e gerenciamento de eventos, inscrições de usuários, controle de presença e exportação de inscritos. |
+| `matching/` | Mecanismo de compatibilidade entre usuários e vagas, usuários e Hubs, e interesses de compra e produtos ofertados. Inclui cálculo e armazenamento de pontuações, recomendações e envio programado de e-mails de vagas compatíveis. |
+| `marketplace/` | Aplicação mantida no projeto por histórico de migrations. Os modelos antigos de oferta e demanda foram removidos porque suas responsabilidades passaram a ser atendidas por `empresa.Produto` e `core.InteresseCompra`, utilizados pelo módulo `matching`. Atualmente, o arquivo `views.py` não contém regras de negócio implementadas. |
+| `perfil/` | Exibição e atualização dos dados do perfil do usuário e da empresa. A lógica de perfil foi separada de `core/views.py`; este módulo utiliza modelos definidos em outras aplicações e não possui modelos próprios. |
+| `sistema/` | Aplicação de apoio a operações administrativas e de manutenção do sistema. Contém comandos de gerenciamento, incluindo inicialização e limpeza do banco de dados. |
+| `treinamento/` | Cadastro e consulta de treinamentos, gerenciamento de sessões, inscrições, lista de espera e controle de presença. |
+| `vagas/` | Cadastro e divulgação de vagas, busca e visualização de oportunidades, candidaturas, acompanhamento do status das candidaturas e consulta de candidatos pelas empresas. |
+
+### 15.3. Configuração, arquivos estáticos e infraestrutura
+
+| Pasta / arquivo | Responsabilidade |
+|---|---|
+| `config/` | Configuração principal do projeto Django. Contém configurações gerais, definição das rotas principais, middleware e pontos de entrada ASGI e WSGI. |
+| `resources/static/` | Arquivos estáticos utilizados pelas interfaces do sistema. A pasta está organizada em CSS, imagens, JavaScript e arquivos JSON. |
+| `media/` | Diretório destinado aos arquivos enviados e armazenados pela aplicação, conforme a configuração de mídia do Django. |
+| `docs/` | Documentação complementar do projeto, organizada em subpastas como `emails/` e `superpowers/`. |
+| `.env.example` | Exemplo das variáveis de ambiente necessárias para configurar a aplicação, sem substituir as credenciais privadas do ambiente. |
+| `.gitignore` | Define arquivos e diretórios que não devem ser acompanhados pelo Git. |
+| `manage.py` | Interface de linha de comando do Django para executar tarefas administrativas, migrations, testes e servidor local. |
+| `requirements.txt` | Lista as dependências Python utilizadas pelo projeto. |
+| `Dockerfile` | Define a construção da imagem Docker da aplicação. |
+| `docker-compose.yml` | Define os serviços utilizados na execução com Docker, incluindo aplicação web, banco de dados e agendador. |
+| `mailer.js` | Arquivo JavaScript localizado na raiz do repositório, relacionado ao fluxo de envio de e-mails. |
+
+### 15.4. Organização interna das aplicações Django
+
+As aplicações seguem, em geral, a organização convencional do Django. Nem todos os arquivos estão presentes em todos os módulos.
+
+| Arquivo / pasta | Função |
+|---|---|
+| `models.py` | Define os modelos de dados e os relacionamentos com o banco de dados. |
+| `views.py` | Implementa a lógica que processa as requisições e prepara as respostas e páginas. |
+| `urls.py` | Define as rotas disponibilizadas pela aplicação. |
+| `admin.py` | Configura a disponibilização e o gerenciamento de modelos no painel administrativo do Django. |
+| `apps.py` | Contém a configuração da aplicação Django. |
+| `tests.py` e demais arquivos `tests_*.py` | Reúnem testes automatizados da aplicação. |
+| `migrations/` | Armazena o histórico versionado de alterações na estrutura do banco de dados. |
+| `templates/` | Armazena os templates HTML utilizados para renderizar as páginas. |
+| `management/commands/` | Contém comandos personalizados que podem ser executados por meio de `python manage.py`. |
+
+### 15.5. Fluxo de comunicação entre os módulos
+
+De forma simplificada, a organização funcional pode ser entendida assim:
+
+1. **`config`** centraliza as configurações e encaminha as URLs para as aplicações.
+2. **`core`** disponibiliza funcionalidades e entidades compartilhadas, como usuários, autenticação, Hubs e serviços comuns.
+3. As aplicações de domínio — como `empresa`, `vagas`, `eventos`, `treinamento` e `agendamento` — implementam suas funcionalidades específicas.
+4. **`matching`** utiliza dados de diferentes módulos para calcular compatibilidades e gerar recomendações.
+5. **`perfil`** reúne a apresentação e a atualização dos dados de perfil, utilizando modelos de outras aplicações.
+6. **`administrador`** disponibiliza funcionalidades de gestão administrativa do portal.
+
+Esse fluxo é uma visão conceitual das responsabilidades identificadas no código. As dependências específicas entre aplicações devem ser verificadas nos imports, modelos e serviços de cada funcionalidade.
+
+## 16. Boas práticas de desenvolvimento
+
+- **Respeitar a separação por domínio:** implementar novas funcionalidades na aplicação responsável pelo assunto, evitando concentrar regras de negócio sem necessidade em `core`.
+- **Reutilizar entidades compartilhadas:** antes de criar um novo modelo, verificar se já existe uma entidade equivalente em `core` ou em outra aplicação.
+- **Versionar migrations:** quando modelos forem alterados, gerar, revisar e versionar as migrations correspondentes junto com o código.
+- **Manter código e banco compatíveis:** utilizar a mesma branch e o conjunto de migrations correspondente ao ambiente em execução.
+- **Proteger credenciais:** nunca versionar o arquivo `.env`, senhas, tokens ou chaves privadas.
+- **Testar alterações:** executar os testes da aplicação afetada e as verificações gerais do Django antes de integrar mudanças.
+- **Centralizar integrações:** utilizar os serviços responsáveis pelas comunicações externas, evitando duplicar chamadas e regras de integração em diferentes módulos.
+- **Documentar novas funcionalidades:** atualizar este README ou a documentação complementar quando houver mudanças relevantes na arquitetura, nos comandos ou na configuração do projeto.
 
 ---
 
