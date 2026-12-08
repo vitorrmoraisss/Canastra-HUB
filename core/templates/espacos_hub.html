@@ -8,7 +8,7 @@
     --espaco-verde: var(--verde-mata, #007A3D);
     --espaco-verde-escuro: #075b35;
     --espaco-texto: #17251e;
-    --espaco-suave: #66736c;
+    --espaco-suave: #4f5d55;
     --espaco-fundo: #f5f8f5;
     color: var(--espaco-texto);
     background: #fff;
@@ -23,7 +23,7 @@
     color: #fff;
     background:
       radial-gradient(ellipse at 85% 15%, rgba(91, 173, 123, .34), transparent 34%),
-      linear-gradient(125deg, #073b27 0%, #075b35 54%, #087b45 100%);
+      linear-gradient(125deg, #04291b 0%, #064a2c 55%, #06663a 100%);
   }
   .espacos-hero::after {
     content: "";
@@ -46,7 +46,8 @@
     padding: .45rem .85rem;
     border: 1px solid rgba(255,255,255,.28);
     border-radius: 999px;
-    color: rgba(255,255,255,.92);
+    color: #fff;
+    background: rgba(255,255,255,.1);
     font-size: .78rem;
     font-weight: 700;
     letter-spacing: .12em;
@@ -54,15 +55,63 @@
   }
   .espacos-hero h1 {
     margin: 0 0 1rem;
+    color: #fff;
+    text-shadow: 0 2px 18px rgba(0,0,0,.25);
     font-size: clamp(2.35rem, 5vw, 4.2rem);
     line-height: 1.06;
     font-weight: 850;
     letter-spacing: -.045em;
   }
+  .espacos-hero h1 span { color: #b4f0c8; }
+  .espacos-hero-atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .75rem;
+    margin-top: 2rem;
+  }
+  .espacos-hero-atalhos a {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .7rem 1.1rem;
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(255,255,255,.14);
+    backdrop-filter: blur(6px);
+    font-size: .92rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition: background .2s ease, transform .2s ease;
+  }
+  .espacos-hero-atalhos a:hover,
+  .espacos-hero-atalhos a:focus-visible { background: rgba(255,255,255,.18); transform: translateY(-2px); }
+  .espacos-hero-atalhos strong {
+    display: grid;
+    place-items: center;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 .4rem;
+    border-radius: 999px;
+    color: #073b27;
+    background: #9fe0b5;
+    font-size: .8rem;
+  }
+  .espacos-section h2[id] { scroll-margin-top: 6rem; }
+  .espacos-hero::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(to bottom, #000 30%, transparent);
+  }
   .espacos-hero p {
     max-width: 690px;
     margin: 0 auto;
-    color: rgba(255,255,255,.84);
+    color: rgba(255,255,255,.94);
     font-size: clamp(1rem, 1.7vw, 1.18rem);
     line-height: 1.75;
   }
@@ -80,7 +129,7 @@
     font-weight: 800;
     letter-spacing: -.035em;
   }
-  .espacos-intro p { margin: 0; color: var(--espaco-suave); line-height: 1.75; }
+  .espacos-intro p { margin: 0; color: #4a5750; line-height: 1.75; }
 
   .espacos-section { padding: 3rem 0 1rem; }
   .espacos-section + .espacos-section { padding-top: 4.25rem; }
@@ -290,8 +339,12 @@
   <header class="espacos-hero">
     <div class="espacos-hero-conteudo">
       <span class="espacos-eyebrow"><i class="bi bi-buildings" aria-hidden="true"></i> Canastra Hub</span>
-      <h1>Espaços que conectam ideias</h1>
+      <h1>Espaços que <span>conectam ideias</span></h1>
       <p>Conheça os ambientes disponíveis para encontros, colaboração, pesquisa e desenvolvimento de projetos.</p>
+      <nav class="espacos-hero-atalhos" aria-label="Seções da página">
+        <a href="#titulo-hub"><i class="bi bi-lightbulb" aria-hidden="true"></i> Hub Canastra <strong>{{ salas_hub|length }}</strong></a>
+        <a href="#titulo-ifmg"><i class="bi bi-mortarboard" aria-hidden="true"></i> Auditórios IFMG <strong>{{ salas_ifmg|length }}</strong></a>
+      </nav>
     </div>
   </header>
 
@@ -408,21 +461,23 @@
 </main>
 
   <dialog id="galeria" class="galeria" aria-labelledby="galeria-titulo">
-    <button type="button" class="galeria-fechar" data-galeria-fechar aria-label="Fechar visualizaÃ§Ã£o"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    <button type="button" class="galeria-fechar" data-galeria-fechar aria-label="Fechar visualização"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     <div class="galeria-corpo">
       <div class="galeria-midia">
         <div class="galeria-palco">
-          <button type="button" class="galeria-nav galeria-anterior" aria-label="Foto anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
           <img id="galeria-imagem" class="galeria-imagem" alt="" />
-          <button type="button" class="galeria-nav galeria-proxima" aria-label="PrÃ³xima foto"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
         </div>
-        <div id="galeria-miniaturas" class="galeria-miniaturas"></div>
+        <div class="galeria-barra">
+          <button type="button" class="galeria-nav galeria-anterior" aria-label="Foto anterior"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+          <div id="galeria-miniaturas" class="galeria-miniaturas"></div>
+          <button type="button" class="galeria-nav galeria-proxima" aria-label="Próxima foto"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+        </div>
       </div>
       <aside class="galeria-info">
         <p id="galeria-contador" class="galeria-contador" aria-live="polite"></p>
         <h2 id="galeria-titulo" class="galeria-titulo"></h2>
         <div id="galeria-descricao" class="galeria-descricao"></div>
-        <a class="btn btn-primary galeria-acao" href="{% url 'agendamento:minhas_reservas' %}"><i class="bi bi-calendar-check" aria-hidden="true"></i> Reservar um espaÃ§o</a>
+        <a class="btn btn-primary galeria-acao" href="{% url 'agendamento:minhas_reservas' %}"><i class="bi bi-calendar-check" aria-hidden="true"></i> Reservar um espaço</a>
       </aside>
     </div>
   </dialog>
@@ -471,7 +526,7 @@
       goTo(0);
       iniciar();
     });
-    // VisualizaÃ§Ã£o ampliada (galeria) de cada espaÃ§o
+    // Visualização ampliada (galeria) de cada espaço
     (function () {
       var galeria = document.getElementById('galeria');
       if (!galeria || typeof galeria.showModal !== 'function') return;
@@ -490,7 +545,7 @@
       function mostrar(indice) {
         atual = (indice + fotos.length) % fotos.length;
         imagem.src = fotos[atual].src;
-        imagem.alt = fotos[atual].alt + ' â€“ foto ' + (atual + 1) + ' de ' + fotos.length;
+        imagem.alt = fotos[atual].alt + ' – foto ' + (atual + 1) + ' de ' + fotos.length;
         contador.textContent = 'Foto ' + (atual + 1) + ' de ' + fotos.length;
         miniaturas.querySelectorAll('button').forEach(function (b, i) {
           var ativa = i === atual;
@@ -509,8 +564,8 @@
         var card = carousel.closest('.structure-card');
         botaoReserva.style.display =
           carousel.dataset.reservavel === 'true' ? '' : 'none';
-        var texto = card ? card.querySelector(':scope > p') : null;
-        descricao.textContent = texto && texto.textContent.trim() ? texto.textContent.trim() : 'Sem descriÃ§Ã£o cadastrada para este espaÃ§o.';
+        var texto = card ? card.querySelector('.structure-card-conteudo > p') : null;
+        descricao.textContent = texto && texto.textContent.trim() ? texto.textContent.trim() : 'Sem descrição cadastrada para este espaço.';
         var varias = fotos.length > 1;
         anterior.hidden = !varias;
         proxima.hidden = !varias;

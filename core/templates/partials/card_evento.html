@@ -20,9 +20,11 @@
   <div class="item-acoes">
     <a href="{% url 'eventos:detalhe_evento' e.id %}" class="btn btn-outline btn-sm">Ver detalhes</a>
 
-    {% if request.session.perfil == 'empresa' or request.session.perfil == 'admin' %}
+    {% if request.session.perfil == 'admin' or request.session.perfil == 'empresa' and e.empresa and e.empresa.user.email == request.session.email_atual %}
       <a href="{% url 'eventos:gerenciar_inscricoes' e.id %}" class="btn btn-outline btn-sm">Inscritos</a>
       <a href="{% url 'eventos:editar_evento' e.id %}" class="btn btn-outline btn-sm">Editar</a>
+    {% elif request.session.perfil == 'empresa' %}
+      {# Empresas podem visualizar, mas não gerenciar eventos de outras empresas. #}
     {% elif user.is_authenticated and request.session.incompleto %}
       <a href="{% url 'core:cadastro_completo' %}" class="btn btn-warning btn-sm">Completar cadastro</a>
     {% elif user.is_authenticated %}

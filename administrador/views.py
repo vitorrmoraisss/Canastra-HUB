@@ -1,3 +1,4 @@
+from django.db import transaction
 import re
 from django.db.models import Q
 from django.shortcuts import render, redirect, get_object_or_404
@@ -17,7 +18,6 @@ from vagas.models import *
 from treinamento.models import *
 from eventos.models import *
 from agendamento.models import *
-from marketplace.models import *
 
 from administrador.models import ConfiguracaoSite
 # Create your views here.
@@ -52,16 +52,14 @@ def areaAdm(request):
     total_empresas = Empresa.objects.count()
     empresas_ativas = Empresa.objects.filter(isActive=True).count()
     empresas_cadastradas_admin = Empresa.objects.filter(
-        criado_por_admin_id__gt=0).count()
+        criado_por__is_admin=True).count()
 
     total_vagas = Vagas.objects.count()
     total_candidaturas = UsuarioVaga.objects.count()
 
-    # Marketplace: soma de produtos ativos das empresas + ofertas e demandas ativas
+    # Marketplace: produtos ativos das empresas + interesses de compra ativos
     total_marketplace = (
         Produto.objects.filter(isActive=True).count() +
-        OfertaProduto.objects.filter(ativo=True).count() +
-        DemandaProduto.objects.filter(ativo=True).count() +
         InteresseCompra.objects.filter(isActive=True).count()
     )
 
@@ -145,7 +143,10 @@ def alterarHub(request):
         foto_hub = request.FILES.get("fleFotoHub")
         descricao_hub = request.POST.get("txtDescricaoHub")
 
-        hub = Hub.objects.get(id=id)
+        if not str(id or '').isdigit():
+            messages.error(request, "Hub inválido")
+            return redirect('administrador:gerenciarHubs')
+        hub = get_object_or_404(Hub, id=id)
         if Hub.objects.filter(nome_hub=nome_hub).exclude(id=hub.id).exists():
             messages.error(request, "Essa Hub já existe")
             return redirect('administrador:gerenciarHubs')
@@ -242,7 +243,11 @@ def alterarSala(request):
         hub_ids = request.POST.getlist('selHub')
         imagens = request.FILES.getlist('fleImagensSala')
 
-        sala = Sala.objects.get(id=id)
+        if not str(id or '').isdigit():
+            messages.error(request, "Sala inválida")
+            return redirect('administrador:gerenciarSalas')
+        sala = get_object_or_404(Sala, id=id)
+        hub_ids = [h for h in hub_ids if str(h).isdigit()]
 
         if nome_sala:
             sala.nome_sala = nome_sala
@@ -272,7 +277,7 @@ def deletaSala(request, sala_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    sala = Sala.objects.get(id=sala_id)
+    sala = get_object_or_404(Sala, id=sala_id)
     if sala.isActive:
         sala.isActive = False
         sala.save()
@@ -291,7 +296,7 @@ def deletaSalaImagem(request, imagem_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    imagem = SalaImagem.objects.get(id=imagem_id)
+    imagem = get_object_or_404(SalaImagem, id=imagem_id)
     imagem.imagem.delete(save=False)
     imagem.delete()
     messages.success(request, "Imagem removida com sucesso!")
@@ -331,8 +336,8 @@ def cadastrarNoticias(request):
         )
 
         # 2. Se um Hub foi selecionado, cria o vínculo na NoticiaHub
-        if hub_id:
-            hub_obj = Hub.objects.get(id=hub_id)
+        hub_obj = Hub.objects.filter(id=hub_id).first() if str(hub_id or '').isdigit() else None
+        if hub_obj:
             NoticiaHub.objects.create(noticia=noticia, hub=hub_obj)
 
         messages.success(request, "Notícia cadastrada com sucesso!")
@@ -359,6 +364,10 @@ def alterarNoticias(request):
         imagem_noticia = request.FILES.get('fleImagemNoticia')
         hub_id = request.POST.get('selHub')  # ID vindo do select
 
+        if not str(id_noticia or '').isdigit() or (hub_id and not str(hub_id).isdigit()):
+            messages.error(request, "Notícia ou Hub inválido")
+            return redirect('administrador:gerenciarNoticias')
+
         try:
             noticia = Noticia.objects.get(id=id_noticia)
 
@@ -384,7 +393,7 @@ def alterarNoticias(request):
             # 3. Gerenciar vínculo na tabela NoticiaHub
             if hub_id:
                 # Se selecionou um Hub, cria ou atualiza o vínculo
-                hub_obj = Hub.objects.get(id=hub_id)
+                hub_obj = get_object_or_404(Hub, id=hub_id)
                 NoticiaHub.objects.update_or_create(
                     noticia=noticia,
                     defaults={'hub': hub_obj}
@@ -491,7 +500,7 @@ def detalhe_usuario(request, usuario_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    usuario_base = UsuarioBase.objects.get(id=usuario_id)
+    usuario_base = get_object_or_404(UsuarioBase, id=usuario_id)
 
     # Tenta buscar perfil estendido (candidato)
     try:
@@ -513,7 +522,7 @@ def desativar_usuario(request, usuario_id):
         messages.error(request, "Acesso negado")
         return redirect('core:home')
 
-    usuario = UsuarioBase.objects.get(id=usuario_id)
+    usuario = get_object_or_404(UsuarioBase, id=usuario_id)
 
     if usuario.is_admin:
         messages.error(request, "Não é possível desativar um administrador.")
@@ -664,45 +673,46 @@ def cadastrar_empresa_admin(request):
         try:
             estado = Estado.objects.get(id=estado_id)
             cidade = Cidade.objects.get(id=cidade_id, estado_cidade=estado)
-        except (Estado.DoesNotExist, Cidade.DoesNotExist):
+        except (Estado.DoesNotExist, Cidade.DoesNotExist, ValueError):
             messages.error(request, 'Estado ou Cidade inválidos.')
             return redirect('administrador:cadastrar_empresa_admin')
 
-        # 1. Cria o UsuarioBase do tipo 'empresa'
-        user = UsuarioBase.objects.create_user(
-            email=email,
-            password=senha if senha else 'Mudar123!',
-            nome=nomefantasia,
-            tipo='empresa'
-        )
-        if foto_empresa:
-            user.foto = foto_empresa
-            user.save()
+        # Conta e empresa na mesma transação: nunca sobra login sem perfil.
+        with transaction.atomic():
+            # 1. Cria o UsuarioBase do tipo 'empresa'
+            user = UsuarioBase.objects.create_user(
+                email=email,
+                password=senha if senha else 'Mudar123!',
+                nome=nomefantasia,
+                tipo='empresa'
+            )
+            if foto_empresa:
+                user.foto = foto_empresa
+                user.save()
 
-        # 2. Cria o registro na tabela Empresa vinculando ao usuário e gravando o ID do admin
-        empresa = Empresa.objects.create(
-            user=user,
-            nomefantasia=nomefantasia,
-            tipo_empresa=tipo_empresa,
-            razao_social=razao_social,
-            cnpj=cnpj,
-            telefone=telefone,
-            rua=rua,
-            cep=cep,
-            numero=int(numero_raw) if numero_raw.isdigit() else None,
-            complemento=complemento,
-            cidade=cidade,
-            estado=estado,
-            segmento=segmento,
-            isActive=True,
-            # Salva o ID do admin que realizou o cadastro
-            criado_por_admin_id=request.user.id
-        )
+            # 2. Cria o registro na tabela Empresa vinculando ao usuário e gravando o ID do admin
+            empresa = Empresa.objects.create(
+                user=user,
+                nomefantasia=nomefantasia,
+                tipo_empresa=tipo_empresa,
+                razao_social=razao_social,
+                cnpj=cnpj,
+                telefone=telefone,
+                rua=rua,
+                cep=cep,
+                numero=int(numero_raw) if numero_raw.isdigit() else None,
+                complemento=complemento,
+                cidade=cidade,
+                estado=estado,
+                segmento=segmento,
+                isActive=True,
+                # criado_por é preenchido com o admin logado (core.auditoria)
+            )
 
-        # 3. Vincula os hubs selecionados (se houver)
-        if hubs_selecionados:
-            ids_numericos = [h for h in hubs_selecionados if str(h).isdigit()]
-            empresa.hubs.set(ids_numericos)
+            # 3. Vincula os hubs selecionados (se houver)
+            if hubs_selecionados:
+                ids_numericos = [h for h in hubs_selecionados if str(h).isdigit()]
+                empresa.hubs.set(ids_numericos)
 
         messages.success(
             request, "Empresa e usuário criados com sucesso pelo painel administrativo!")

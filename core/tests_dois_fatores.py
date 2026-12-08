@@ -14,7 +14,8 @@ from django.utils.http import urlsafe_base64_encode
 
 
 from core import dois_fatores
-from core.models import UsuarioBase, CodigoVerificacao, DispositivoConfiavel
+from core.models import Cidade, Estado, UsuarioBase, CodigoVerificacao, DispositivoConfiavel
+from empresa.models import Empresa
 
 SENHA = 'SenhaForte123'
 
@@ -26,6 +27,10 @@ def criar_usuario(email='empresa@example.com', **extra):
     for campo, valor in extra.items():
         setattr(usuario, campo, valor)
     usuario.save()
+    # Conta de empresa precisa do cadastro Empresa para conseguir entrar.
+    estado, _ = Estado.objects.get_or_create(sigla_estado='MG', defaults={'nome_estado': 'Minas Gerais'})
+    cidade, _ = Cidade.objects.get_or_create(nome_cidade='Arcos', estado_cidade=estado)
+    Empresa.objects.create(user=usuario, nomefantasia='Empresa Teste', cidade=cidade, estado=estado)
     return usuario
 
 

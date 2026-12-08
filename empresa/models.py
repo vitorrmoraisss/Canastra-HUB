@@ -2,10 +2,12 @@ from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, User
 from django.db.models.deletion import ProtectedError
 from core.models import *
+from core.auditoria import AutoriaModel, RastreavelModel
+from django.db.models import Q
 # Create your models here.
 
 
-class Empresa(models.Model):
+class Empresa(RastreavelModel):
     user = models.OneToOneField(
         UsuarioBase, on_delete=models.CASCADE, primary_key=True)
     nomefantasia = models.CharField(max_length=100, default="")
@@ -15,30 +17,38 @@ class Empresa(models.Model):
     telefone = models.CharField(max_length=20, default="")
     rua = models.CharField(max_length=255, default="")
     cep = models.CharField(max_length=10, default="")
-    numero = models.IntegerField(null=True, blank=True)
+    numero = models.CharField(max_length=10, null=True, blank=True)
     complemento = models.CharField(max_length=25, default="")
     cidade = models.ForeignKey(Cidade, on_delete=models.PROTECT)
     estado = models.ForeignKey(Estado, on_delete=models.PROTECT)
     segmento = models.CharField(max_length=100, default="")
     isActive = models.BooleanField(default=True)
-    criado_por_admin_id = models.IntegerField(default=0)
-
     hubs = models.ManyToManyField(Hub, through='EmpresaHub', blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['cnpj'], condition=~Q(cnpj=''), name='unique_cnpj_preenchido'),
+        ]
 
     def __str__(self):
         return f"Empresa: {self.user.nome}, {self.nomefantasia}, {self.tipo_empresa}"
 
 
-class EmpresaHub(models.Model):
-    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE)
-    hub = models.ForeignKey(
-        Hub, on_delete=models.CASCADE, blank=True, null=True)
+class EmpresaHub(RastreavelModel):
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, db_index=False)
+    hub = models.ForeignKey(Hub, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['empresa', 'hub'], name='unique_empresa_hub'),
+        ]
 
     def __str__(self):
         return f"{self.empresa.user.nome} - {self.hub.nome_hub}"
 
 
-class Produto(models.Model):
+class Produto(AutoriaModel):
     """Produto/oferta disponibilizado por uma empresa para venda.
 
     Critérios de compatibilidade (categoria/descrição) e demais atributos

@@ -34,6 +34,26 @@ class Command(BaseCommand):
                         )
         return sala
 
+    def _cria_noticia(self, titulo, descricao, fonte, url, is_home, caminho_imagem, hub):
+        """Cria a notícia e o vínculo com o hub sem duplicar em execuções repetidas."""
+        caminho = settings.BASE_DIR.joinpath(*caminho_imagem)
+        noticia = Noticia.objects.filter(titulo_noticia=titulo).first()
+        if noticia is None:
+            if not caminho.exists():
+                return None
+            with open(caminho, 'rb') as f:
+                noticia = Noticia.objects.create(
+                    titulo_noticia=titulo,
+                    descricao_noticia=descricao,
+                    fonte=fonte,
+                    url=url,
+                    isActive=True,
+                    isHome=is_home,
+                    imagem_noticia=File(f, name=caminho.name),
+                )
+        NoticiaHub.objects.get_or_create(noticia=noticia, hub=hub)
+        return noticia
+
     def _cria_empresa(self, email, nome, cidade, hubs, **dados):
         user = UsuarioBase.objects.filter(email=email).first()
         if user:
@@ -568,15 +588,20 @@ class Command(BaseCommand):
         )
 
         # Usuário Marco
-        user_marco = UsuarioBase.objects.filter(
-            email='m.tulio.m.carvalho@gmail.com').first()
-        if not user_marco:
-            user_marco = UsuarioBase.objects.create_user(
-                email='m.tulio.m.carvalho@gmail.com',
-                password='123',
-                nome='Marco Tulio Carvalho',
-                tipo='usuario'
-            )
+        # Conta tipo 'usuario' precisa do perfil Usuario; sem ele o login quebra.
+        # _cria_usuario também completa contas antigas criadas sem perfil.
+        # area_interesse vazia: o login marca o cadastro como incompleto.
+        user_marco = self._cria_usuario(
+            email='m.tulio.m.carvalho@gmail.com',
+            nome='Marco Tulio Carvalho',
+            cidade=Cidade.objects.get(nome_cidade='Bambuí', estado_cidade__sigla_estado='MG'),
+            perfil=dict(
+                data_nascimento='2000-01-01', genero='não informado',
+                estado_civil='não informado', nacionalidade='brasileira',
+                telefone='(37) 90000-0000', rua='Rua Exemplo', numero='1',
+            ),
+            objetivo=dict(),
+        ).user
 
         # 5. Vínculos e Produtos
         self.stdout.write("5. Criando Vínculos Empresa x Hub e Produtos...")
@@ -607,77 +632,87 @@ class Command(BaseCommand):
 
         # 6. Notícias
         self.stdout.write("6. Criando Notícias...")
-        caminho_agro1 = settings.BASE_DIR / 'resources' / \
-            'static' / 'img' / 'hubs' / 'noticia_agro_1.png'
-        if caminho_agro1.exists():
-            with open(caminho_agro1, 'rb') as f:
-                noticia_agro_1, _ = Noticia.objects.get_or_create(
-                    titulo_noticia='Minas Gerais lidera ranking dos melhores cafés do Brasil em 2025',
-                    defaults={
-                        'descricao_noticia': 'Produtores mineiros conquistaram as três categorias do Cup of Excellence.',
-                        'fonte': 'Paloma Santos',
-                        'url': 'https://agro.estadao.com.br/agricultura/minas-gerais-lidera-ranking-dos-melhores-cafes-do-brasil-em-2025',
-                        'isActive': True,
-                        'isHome': False,
-                        'imagem_noticia': File(f, name=caminho_agro1.name)
-                    }
-                )
-                NoticiaHub.objects.get_or_create(
-                    noticia=noticia_agro_1, hub=hub1)
-
-        caminho_agro2 = settings.BASE_DIR / 'resources' / \
-            'static' / 'img' / 'hubs' / 'noticia_agro_2.jpeg'
-        if caminho_agro2.exists():
-            with open(caminho_agro2, 'rb') as f:
-                noticia_agro_2, _ = Noticia.objects.get_or_create(
-                    titulo_noticia='O futuro sustentável do agronegócio passa pela boa gestão',
-                    defaults={
-                        'descricao_noticia': 'No Brasil, anualmente, os dados econômicos demonstram que o agro permanece no centro da economia.',
-                        'fonte': 'André Paranhos',
-                        'url': 'https://globorural.globo.com/google/amp/opiniao/vozes-do-agro/noticia/2025/11/o-futuro-sustentavel-do-agronegocio-passa-pela-boa-gestao.ghtml',
-                        'isActive': True,
-                        'isHome': True,
-                        'imagem_noticia': File(f, name=caminho_agro2.name)
-                    }
-                )
-                NoticiaHub.objects.get_or_create(
-                    noticia=noticia_agro_2, hub=hub1)
-
-        caminho_grao1 = settings.BASE_DIR / 'resources' / 'static' / \
-            'img' / 'hubs' / 'graos' / 'noticia_graos1.png'
-        if caminho_grao1.exists():
-            with open(caminho_grao1, 'rb') as f:
-                noticia_grao_1, _ = Noticia.objects.get_or_create(
-                    titulo_noticia='A jornada dos grãos pelo Tapajós rumo ao mercado externo',
-                    defaults={
-                        'descricao_noticia': 'Reportagem viajou em empurrador e acompanhou transporte de grãos pela hidrovia',
-                        'fonte': 'Raphael Salomão',
-                        'url': 'https://globorural.globo.com/google/amp/especiais/caminhos-da-safra/noticia/2025/11/a-jornada-dos-graos-pelo-tapajos-rumo-ao-mercado-externo.ghtml',
-                        'isActive': True,
-                        'isHome': True,
-                        'imagem_noticia': File(f, name=caminho_grao1.name)
-                    }
-                )
-                NoticiaHub.objects.get_or_create(
-                    noticia=noticia_grao_1, hub=hub6)
-
-        caminho_milho1 = settings.BASE_DIR / 'resources' / \
-            'static' / 'img' / 'hubs' / 'noticia_milho_1.png'
-        if caminho_milho1.exists():
-            with open(caminho_milho1, 'rb') as f:
-                noticia_milho_1, _ = Noticia.objects.get_or_create(
-                    titulo_noticia='Plantio do milho segunda safra avança com chegada de chuvas',
-                    defaults={
-                        'descricao_noticia': 'Condições climáticas favoráveis impulsionam o avanço do plantio da segunda safra de milho no Centro-Oeste.',
-                        'fonte': 'G1 Sorocaba',
-                        'url': 'https://g1.globo.com/sp/sorocaba-jundiai/nosso-campo/noticia/2025/11/09/plantio-do-milho-segunda-safra-avanca-com-chegada-de-chuvas.ghtml',
-                        'isActive': True,
-                        'isHome': False,
-                        'imagem_noticia': File(f, name=caminho_milho1.name)
-                    }
-                )
-                NoticiaHub.objects.get_or_create(
-                    noticia=noticia_milho_1, hub=hub4)
+        self._cria_noticia(
+            'Minas Gerais lidera ranking dos melhores cafés do Brasil em 2025',
+            descricao='Produtores mineiros conquistaram as três categorias do Cup of Excellence.',
+            fonte='Paloma Santos',
+            url='https://agro.estadao.com.br/agricultura/minas-gerais-lidera-ranking-dos-melhores-cafes-do-brasil-em-2025',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_agro_1.png',),
+            hub=hub1,
+        )
+        self._cria_noticia(
+            'O futuro sustentável do agronegócio passa pela boa gestão',
+            descricao='No Brasil, anualmente, os dados econômicos demonstram que o agro permanece no centro da economia.',
+            fonte='André Paranhos',
+            url='https://globorural.globo.com/google/amp/opiniao/vozes-do-agro/noticia/2025/11/o-futuro-sustentavel-do-agronegocio-passa-pela-boa-gestao.ghtml',
+            is_home=True,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_agro_2.jpeg',),
+            hub=hub1,
+        )
+        self._cria_noticia(
+            'A jornada dos grãos pelo Tapajós rumo ao mercado externo',
+            descricao='Reportagem viajou em empurrador e acompanhou transporte de grãos pela hidrovia',
+            fonte='Raphael Salomão',
+            url='https://globorural.globo.com/google/amp/especiais/caminhos-da-safra/noticia/2025/11/a-jornada-dos-graos-pelo-tapajos-rumo-ao-mercado-externo.ghtml',
+            is_home=True,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'graos', 'noticia_graos1.png',),
+            hub=hub6,
+        )
+        self._cria_noticia(
+            'Plantio do milho segunda safra avança com chegada de chuvas',
+            descricao='Condições climáticas favoráveis impulsionam o avanço do plantio da segunda safra de milho no Centro-Oeste.',
+            fonte='G1 Sorocaba',
+            url='https://g1.globo.com/sp/sorocaba-jundiai/nosso-campo/noticia/2025/11/09/plantio-do-milho-segunda-safra-avanca-com-chegada-de-chuvas.ghtml',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_milho_1.png',),
+            hub=hub4,
+        )
+        self._cria_noticia(
+            'MG lança certificação para produtores que adotam agricultura regenerativa',
+            descricao='Reconhecimento integra o programa Certifica Minas e estará disponível a partir de 2026.',
+            fonte='Redação Agro Estadão',
+            url='https://agro.estadao.com.br/sustentabilidade/mg-lanca-certificacao-para-produtores-que-adotam-agricultura-regenerativa',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_agro_3.png',),
+            hub=hub1,
+        )
+        self._cria_noticia(
+            'Feijão: Exportações seguem registrando desempenho recorde',
+            descricao='As exportações brasileiras de feijão seguem registrando um desempenho recorde, tanto no volume mensal quanto no acumulado de 12 meses.',
+            fonte='Sociedade Nacional de Agricultura',
+            url='https://sna.agr.br/feijao-exportacoes-seguem-registrando-desempenho-recorde/',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'graos', 'noticia_graos2.png',),
+            hub=hub6,
+        )
+        self._cria_noticia(
+            'SIC 2025 destaca inovação e sustentabilidade na cafeicultura mundial',
+            descricao='Aconteceu na última quarta-feira (05/11), no Expominas, em Belo Horizonte, a 13ª SIC (Semana Internacional do Café).',
+            fonte='Hannah Andrade',
+            url='https://amirt.com.br/sic-2025-destaca-inovacao-e-sustentabilidade-reforcando-protagonismo-de-minas-gerais-na-cafeicultura-mundial/',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'graos', 'noticia_graos3.png',),
+            hub=hub6,
+        )
+        self._cria_noticia(
+            'Levantamento da Emater-MG aponta municípios campeões na produção de milho e soja',
+            descricao='Triângulo e Noroeste de Minas dominam a lista na safra 2024/2025.',
+            fonte='Roberto Meokare',
+            url='https://www.otempo.com.br/canal-o-tempo/podcasts/agrotempo/2025/9/8/levantamento-da-emater-mg-aponta-municipios-campeoes-na-producao-de-milho-e-soja',
+            is_home=True,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_milho_2.png',),
+            hub=hub4,
+        )
+        self._cria_noticia(
+            'Santa Catarina registra recuperação na produção de milho em 2025',
+            descricao='Depois de anos consecutivos de queda na produção, a safra de milho em Santa Catarina começa a dar sinais de recuperação.',
+            fonte='NDTV',
+            url='https://ndmais.com.br/video/santa-catarina-registra-recuperacao-na-producao-de-milho-em-2025/',
+            is_home=False,
+            caminho_imagem=('resources', 'static', 'img', 'hubs', 'noticia_milho_3.png',),
+            hub=hub4,
+        )
 
         # --- Usuários extras: perfis variados para exercitar o matching ---
         # Cada perfil foi pensado para casar com uma vaga/hub específico (ver
@@ -929,90 +964,6 @@ class Command(BaseCommand):
             quantidade_disponivel=300,
         )
 
-
-        caminho_agro_noticia_3 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'noticia_agro_3.png'
-        if caminho_agro_noticia_3.exists() and not Noticia.objects.filter(titulo_noticia='MG lança certificação para produtores que adotam agricultura regenerativa').exists():
-            with open(caminho_agro_noticia_3, 'rb') as f:
-                noticia_agro_3 = Noticia.objects.create(
-                    titulo_noticia='MG lança certificação para produtores que adotam agricultura regenerativa',
-                    descricao_noticia='Reconhecimento integra o programa Certifica Minas e estará disponível a partir de 2026.',
-                    fonte='Redação Agro Estadão',
-                    url='https://agro.estadao.com.br/sustentabilidade/mg-lanca-certificacao-para-produtores-que-adotam-agricultura-regenerativa',
-                    isActive=True,
-                    isHome=False,
-                    imagem_noticia=File(f, name=caminho_agro_noticia_3.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_agro_3, hub=hub1)
-
-        caminho_grao_noticia_2 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'graos' / 'noticia_graos2.png'
-        if caminho_grao_noticia_2.exists() and not Noticia.objects.filter(titulo_noticia='Feijão: Exportações seguem registrando desempenho recorde').exists():
-            with open(caminho_grao_noticia_2, 'rb') as f:
-                noticia_grao_2 = Noticia.objects.create(
-                    titulo_noticia='Feijão: Exportações seguem registrando desempenho recorde',
-                    descricao_noticia='As exportações brasileiras de feijão seguem registrando um desempenho recorde, tanto no volume mensal quanto no acumulado de 12 meses.',
-                    fonte='Sociedade Nacional de Agricultura',
-                    url='https://sna.agr.br/feijao-exportacoes-seguem-registrando-desempenho-recorde/',
-                    isActive=True,
-                    isHome=False,
-                    imagem_noticia=File(f, name=caminho_grao_noticia_2.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_grao_2, hub=hub6)
-
-        caminho_grao_noticia_3 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'graos' / 'noticia_graos3.png'
-        if caminho_grao_noticia_3.exists() and not Noticia.objects.filter(titulo_noticia='SIC 2025 destaca inovação e sustentabilidade na cafeicultura mundial').exists():
-            with open(caminho_grao_noticia_3, 'rb') as f:
-                noticia_grao_3 = Noticia.objects.create(
-                    titulo_noticia='SIC 2025 destaca inovação e sustentabilidade na cafeicultura mundial',
-                    descricao_noticia='Aconteceu na última quarta-feira (05/11), no Expominas, em Belo Horizonte, a 13ª SIC (Semana Internacional do Café).',
-                    fonte='Hannah Andrade',
-                    url='https://amirt.com.br/sic-2025-destaca-inovacao-e-sustentabilidade-reforcando-protagonismo-de-minas-gerais-na-cafeicultura-mundial/',
-                    isActive=True,
-                    isHome=False,
-                    imagem_noticia=File(f, name=caminho_grao_noticia_3.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_grao_3, hub=hub6)
-    
-            # --- Notícias Milho ---
-            caminho_milho_noticia_1 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'noticia_milho_1.png'
-            with open(caminho_milho_noticia_1, 'rb') as f:
-                noticia_milho_1 = Noticia.objects.create(
-                    titulo_noticia='Plantio do milho segunda safra avança com chegada de chuvas',
-                    descricao_noticia='Condições climáticas favoráveis impulsionam o avanço do plantio da segunda safra de milho no Centro-Oeste.',
-                    fonte='G1 Sorocaba',
-                    url='https://g1.globo.com/sp/sorocaba-jundiai/nosso-campo/noticia/2025/11/09/plantio-do-milho-segunda-safra-avanca-com-chegada-de-chuvas.ghtml',
-                    isActive=True,
-                    isHome=False,
-                    imagem_noticia=File(f, name=caminho_milho_noticia_1.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_milho_1, hub=hub4)
-
-        caminho_milho_noticia_2 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'noticia_milho_2.png'
-        if caminho_milho_noticia_2.exists() and not Noticia.objects.filter(titulo_noticia='Levantamento da Emater-MG aponta municípios campeões na produção de milho e soja').exists():
-            with open(caminho_milho_noticia_2, 'rb') as f:
-                noticia_milho_2 = Noticia.objects.create(
-                    titulo_noticia='Levantamento da Emater-MG aponta municípios campeões na produção de milho e soja',
-                    descricao_noticia='Triângulo e Noroeste de Minas dominam a lista na safra 2024/2025.',
-                    fonte='Roberto Meokare',
-                    url='https://www.otempo.com.br/canal-o-tempo/podcasts/agrotempo/2025/9/8/levantamento-da-emater-mg-aponta-municipios-campeoes-na-producao-de-milho-e-soja',
-                    isActive=True,
-                    isHome=True,
-                    imagem_noticia=File(f, name=caminho_milho_noticia_2.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_milho_2, hub=hub4)
-
-        caminho_milho_noticia_3 = settings.BASE_DIR / 'resources' / 'static' / 'img' / 'hubs' / 'noticia_milho_3.png'
-        if caminho_milho_noticia_3.exists() and not Noticia.objects.filter(titulo_noticia='Santa Catarina registra recuperação na produção de milho em 2025').exists():
-            with open(caminho_milho_noticia_3, 'rb') as f:
-                noticia_milho_3 = Noticia.objects.create(
-                    titulo_noticia='Santa Catarina registra recuperação na produção de milho em 2025',
-                    descricao_noticia='Depois de anos consecutivos de queda na produção, a safra de milho em Santa Catarina começa a dar sinais de recuperação.',
-                    fonte='NDTV',
-                    url='https://ndmais.com.br/video/santa-catarina-registra-recuperacao-na-producao-de-milho-em-2025/',
-                    isActive=True,
-                    isHome=False,
-                    imagem_noticia=File(f, name=caminho_milho_noticia_3.name)
-                )
-            NoticiaHub.objects.create(noticia=noticia_milho_3, hub=hub4)
 
         # 7. Vagas
         self.stdout.write("7. Criando Vagas...")

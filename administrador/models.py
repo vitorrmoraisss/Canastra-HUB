@@ -1,8 +1,10 @@
 
 from django.db import models
 
+from core.auditoria import RastreavelModel
 
-class ConfiguracaoSite(models.Model):
+
+class ConfiguracaoSite(RastreavelModel):
     nome_site = models.CharField(
         "Nome do site",
         max_length=150,

@@ -85,9 +85,12 @@
                                                                 <a href="{% url 'agendamento:editar_reserva' reserva.id %}" class="btn btn-sm btn-light p-1" style="border-radius: 6px; border: 1px solid #cbd5e1;" title="Editar">
                                                                     <i class="bi bi-pencil" aria-hidden="true"></i>
                                                                 </a>
-                                                                <a href="{% url 'agendamento:excluir_reserva' reserva.id %}" class="btn btn-sm btn-danger bg-opacity-10 text-danger border-0 p-1" style="border-radius: 6px;" title="Cancelar agendamento" aria-label="Cancelar agendamento" data-confirmar="Cancelar agendamento?" data-confirmar-texto="A reserva de {{ reserva.sala }} será cancelada e o horário ficará livre." data-confirmar-botao="Cancelar agendamento">
-                                                                    <i class="bi bi-trash" aria-hidden="true"></i>
-                                                                </a>
+                                                                <form action="{% url 'agendamento:excluir_reserva' reserva.id %}" method="POST" class="d-inline" data-confirmar="Cancelar agendamento?" data-confirmar-texto="A reserva de {{ reserva.sala }} será cancelada e o horário ficará livre." data-confirmar-botao="Cancelar agendamento">
+                                                                    {% csrf_token %}
+                                                                    <button type="submit" class="btn btn-sm btn-danger bg-opacity-10 text-danger border-0 p-1" style="border-radius: 6px;" title="Cancelar agendamento" aria-label="Cancelar agendamento">
+                                                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                                                    </button>
+                                                                </form>
                                                             </div>
                                                         </td>
                                                     {% endif %}

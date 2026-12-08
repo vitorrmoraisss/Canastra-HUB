@@ -5,7 +5,7 @@ from empresa.models import Produto
 
 
 class MatchScore(models.Model):
-    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='match_scores')
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='match_scores', db_index=False)
     vaga = models.ForeignKey(Vagas, on_delete=models.CASCADE, related_name='match_scores')
     score = models.FloatField(default=0.0)
     breakdown = models.JSONField(default=dict)
@@ -13,13 +13,14 @@ class MatchScore(models.Model):
 
     class Meta:
         unique_together = ('usuario', 'vaga')
+        indexes = [models.Index(fields=['usuario', '-score'], name='matchscore_ranking_idx')]
 
     def __str__(self):
         return f"{self.usuario_id}<->{self.vaga_id}: {self.score}"
 
 
 class HubMatchScore(models.Model):
-    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='hub_match_scores')
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='hub_match_scores', db_index=False)
     hub = models.ForeignKey(Hub, on_delete=models.CASCADE, related_name='match_scores')
     score = models.FloatField(default=0.0)
     breakdown = models.JSONField(default=dict)
@@ -27,6 +28,7 @@ class HubMatchScore(models.Model):
 
     class Meta:
         unique_together = ('usuario', 'hub')
+        indexes = [models.Index(fields=['usuario', '-score'], name='hubmatch_ranking_idx')]
 
     def __str__(self):
         return f"{self.usuario_id}<->{self.hub_id}: {self.score}"
@@ -39,7 +41,7 @@ class ProdutoMatch(models.Model):
     settings.PRODUCT_MATCH_THRESHOLD, evitando duplicidade por
     (interesse, produto) via unique_together.
     """
-    interesse = models.ForeignKey(InteresseCompra, on_delete=models.CASCADE, related_name='produto_matches')
+    interesse = models.ForeignKey(InteresseCompra, on_delete=models.CASCADE, related_name='produto_matches', db_index=False)
     produto = models.ForeignKey(Produto, on_delete=models.CASCADE, related_name='interesse_matches')
     score = models.FloatField(default=0.0)
     breakdown = models.JSONField(default=dict)
@@ -47,6 +49,7 @@ class ProdutoMatch(models.Model):
 
     class Meta:
         unique_together = ('interesse', 'produto')
+        indexes = [models.Index(fields=['interesse', '-score'], name='produtomatch_ranking_idx')]
 
     def __str__(self):
         return f"{self.interesse_id}<->{self.produto_id}: {self.score}"
@@ -82,7 +85,7 @@ class EnvioVagasEmail(models.Model):
         (STATUS_FALHA, 'Falha'),
     ]
 
-    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='envios_vagas_email')
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='envios_vagas_email', db_index=False)
     semana = models.DateField(help_text='Segunda-feira da semana de referência do disparo.')
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ENVIANDO)
     vagas = models.ManyToManyField(Vagas, related_name='envios_email', blank=True)

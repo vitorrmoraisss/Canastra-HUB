@@ -4,6 +4,10 @@ from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
 from django.core.validators import FileExtensionValidator
 from django.core.exceptions import ValidationError
+from django.core.serializers.json import DjangoJSONEncoder
+from django.contrib.contenttypes.models import ContentType
+
+from core.auditoria import AutoriaModel, RastreavelModel
 
 LANGUAGE_FLUENCY = [
     ('Básico', 'Básico'),
@@ -81,6 +85,11 @@ class Estado(models.Model):
     nome_estado = models.CharField(max_length=100)
     sigla_estado = models.CharField(max_length=2)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['sigla_estado'], name='unique_sigla_estado'),
+        ]
+
     def __str__(self):
         return f"{self.nome_estado} ({self.sigla_estado})"
 
@@ -89,12 +98,17 @@ class Cidade(models.Model):
     nome_cidade = models.CharField(max_length=100)
     estado_cidade = models.ForeignKey(Estado, on_delete=models.CASCADE)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['nome_cidade', 'estado_cidade'], name='unique_cidade_por_estado'),
+        ]
+
     def __str__(self):
         return f"{self.nome_cidade} - {self.estado_cidade.sigla_estado}"
 
 
 # Endereço
-class Endereco(models.Model):
+class Endereco(RastreavelModel):
     cep = models.CharField(max_length=10)
     rua = models.CharField(max_length=255)
     bairro = models.CharField(max_length=255)
@@ -107,7 +121,14 @@ class Endereco(models.Model):
         return f"{self.rua}, {self.numero} - {self.bairro}, {self.cidade.nome_cidade} - {self.estado.sigla_estado}"
 
 # Usuário do Sistema
-class Usuario(models.Model):
+class Usuario(AutoriaModel):
+    # Os registros abaixo pertencem ao usuário, mas o FK está em Usuario.
+    # SET_NULL evita que apagar um Endereco apague o Usuario; a remoção dos
+    # registros dependentes quando o Usuario é apagado fica em core/signals.py.
+    REGISTROS_DEPENDENTES = (
+        'endereco', 'objetivo_profissional', 'formacao_academica', 'social_media'
+    )
+
     user = models.OneToOneField(
         UsuarioBase,
         on_delete=models.CASCADE,
@@ -121,22 +142,24 @@ class Usuario(models.Model):
         null=True
     )
 
-    data_nascimento = models.DateField()
+    # Obrigatórios no cadastro (blank=False), mas o banco aceita vazio para o
+    # perfil mínimo criado por core.perfis.garantir_perfil.
+    data_nascimento = models.DateField(null=True)
 
     genero = models.CharField(
-        max_length=255
+        max_length=255, default=''
     )
 
     estado_civil = models.CharField(
-        max_length=255
+        max_length=255, default=''
     )
 
     nacionalidade = models.CharField(
-        max_length=255
+        max_length=255, default=''
     )
 
     telefone = models.CharField(
-        max_length=20
+        max_length=20, default=''
     )
 
     # vínculo com IFMG
@@ -147,7 +170,7 @@ class Usuario(models.Model):
     # endereço
     endereco = models.OneToOneField(
         Endereco,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         blank=True,
         null=True
     )
@@ -155,7 +178,7 @@ class Usuario(models.Model):
     # objetivo profissional
     objetivo_profissional = models.OneToOneField(
         'ProfessionalTarget',
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         blank=True,
         null=True
     )
@@ -163,7 +186,7 @@ class Usuario(models.Model):
     # formação acadêmica
     formacao_academica = models.OneToOneField(
         'AcademyGraduation',
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         blank=True,
         null=True,
         related_name='formacao_academica'
@@ -172,7 +195,7 @@ class Usuario(models.Model):
     # redes sociais e links
     social_media = models.OneToOneField(
         'SocialMedia',
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
         blank=True,
         null=True
     )
@@ -361,7 +384,7 @@ class Usuario(models.Model):
         verbose_name_plural = 'Usuários'
 
 
-class ProfessionalTarget(models.Model):
+class ProfessionalTarget(RastreavelModel):
     cargo_pretendido = models.CharField(
         max_length=255,
         blank=True,
@@ -392,7 +415,7 @@ class ProfessionalTarget(models.Model):
     )
 
 
-class AcademyGraduation(models.Model):
+class AcademyGraduation(RastreavelModel):
     instituicao_nome = models.CharField(
         max_length=255,
         blank=True,
@@ -428,7 +451,7 @@ class AcademyGraduation(models.Model):
     )
 
 
-class SocialMedia(models.Model):
+class SocialMedia(RastreavelModel):
     linkedin = models.URLField(
         blank=True,
         null=True
@@ -456,7 +479,7 @@ class SocialMedia(models.Model):
     )
 
 
-class Competencia(models.Model):
+class Competencia(RastreavelModel):
     nome_competencia = models.CharField(
         max_length=255
     )
@@ -469,20 +492,30 @@ class Competencia(models.Model):
         ]
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['nome_competencia', 'tipo_competencia'], name='unique_competencia'),
+        ]
+
     def __str__(self):
         return f"{self.nome_competencia} ({self.tipo_competencia})"
 
 
-class Hobby(models.Model):
+class Hobby(RastreavelModel):
     nome_hobby = models.CharField(
         max_length=255
     )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['nome_hobby'], name='unique_nome_hobby'),
+        ]
 
     def __str__(self):
         return self.nome_hobby
 
 
-class Acessibilidade(models.Model):
+class Acessibilidade(RastreavelModel):
     usuario = models.OneToOneField(
         'Usuario',
         on_delete=models.CASCADE,
@@ -525,7 +558,7 @@ class Acessibilidade(models.Model):
         return f"Acessibilidade de {nome}"
 
 
-class Attachment(models.Model):
+class Attachment(RastreavelModel):
     usuario = models.ForeignKey(
         'Usuario',
         on_delete=models.CASCADE,
@@ -565,7 +598,7 @@ class Attachment(models.Model):
             f"{self.description or 'No description'}"
         )
 
-class LimitedModel(models.Model):
+class LimitedModel(RastreavelModel):
 
     def __init__(self, *args, max_instances=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -615,7 +648,7 @@ class CursoExtraCurricular(LimitedModel):
 
 
 class Idioma(LimitedModel):
-    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='idiomas')
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='idiomas', db_index=False)
     language = models.CharField(max_length=100, choices=LANGUAGE_CHOICES)
     fluency = models.CharField(max_length=100, choices=LANGUAGE_FLUENCY, blank=True, null=True)
 
@@ -631,7 +664,7 @@ class Idioma(LimitedModel):
         return f"{self.language} ({self.fluency})"
 
 
-class Hub(models.Model):
+class Hub(RastreavelModel):
     nome_hub = models.CharField(max_length=100, unique=True)
     descricao_hub = models.CharField(max_length=250)
     foto_hub = models.ImageField(upload_to="fotos_hub/",
@@ -648,15 +681,20 @@ class Hub(models.Model):
         return f"{self.nome_hub}"
 
 
-class UsuarioHub(models.Model):
-    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE)
+class UsuarioHub(RastreavelModel):
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, db_index=False)
     hub = models.ForeignKey(Hub, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['usuario', 'hub'], name='unique_usuario_hub'),
+        ]
 
     def __str__(self):
         return f"{self.usuario.nome_social or self.usuario.user.nome} - {self.hub.nome_hub}"
 
 
-class Sala(models.Model):
+class Sala(RastreavelModel):
     hubs = models.ManyToManyField(Hub, related_name='salas', blank=True)
     nome_sala = models.CharField(max_length=100)
     descricao_recursos = models.TextField()
@@ -675,7 +713,7 @@ class Sala(models.Model):
         return self.nome_sala
 
 
-class SalaImagem(models.Model):
+class SalaImagem(RastreavelModel):
     sala = models.ForeignKey(Sala, on_delete=models.CASCADE, related_name='imagens')
     imagem = models.ImageField(upload_to="fotos_sala/",
                              validators=[FileExtensionValidator(
@@ -689,7 +727,7 @@ class SalaImagem(models.Model):
         return f"Imagem {self.ordem} de {self.sala.nome_sala}"
 
 
-class Noticia(models.Model):
+class Noticia(RastreavelModel):
     titulo_noticia = models.CharField(max_length=250)
     descricao_noticia = models.CharField(max_length=250)
     fonte = models.CharField(max_length=50)
@@ -701,11 +739,16 @@ class Noticia(models.Model):
                                  allowed_extensions=["jpg", "png", "jpeg"])],
                              null=True,
                              blank=True,
-                             default=None, db_column='foto_hub')
+                             default=None)
 
-class NoticiaHub(models.Model):
-    noticia = models.ForeignKey(Noticia, on_delete=models.CASCADE)
+class NoticiaHub(RastreavelModel):
+    noticia = models.ForeignKey(Noticia, on_delete=models.CASCADE, db_index=False)
     hub = models.ForeignKey(Hub, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['noticia', 'hub'], name='unique_noticia_hub'),
+        ]
 
 
 class MensagemContato(models.Model):
@@ -743,7 +786,7 @@ class MensagemContato(models.Model):
         return self.respondido_em is not None
 
 
-class InteresseCompra(models.Model):
+class InteresseCompra(AutoriaModel):
     """Interesse de compra declarado por um usuário (demanda).
 
     Categoria/descrição usadas como critério de compatibilidade com Produto —
@@ -764,12 +807,18 @@ class InteresseCompra(models.Model):
 
 class CodigoVerificacao(models.Model):
     """Código de 6 dígitos enviado por e-mail no login (2FA). Guarda só o hash."""
-    usuario = models.ForeignKey(UsuarioBase, on_delete=models.CASCADE, related_name='codigos_verificacao')
+    usuario = models.ForeignKey(UsuarioBase, on_delete=models.CASCADE, related_name='codigos_verificacao', db_index=False)
     codigo_hash = models.CharField(max_length=128)
     criado_em = models.DateTimeField(auto_now_add=True)
     expira_em = models.DateTimeField()
     tentativas = models.PositiveSmallIntegerField(default=0)
     usado_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['usuario', 'expira_em'], name='codigo_usuario_expira_idx'),
+            models.Index(fields=['expira_em'], name='codigo_expira_idx'),
+        ]
 
     def __str__(self):
         return f"Código de {self.usuario} ({self.criado_em:%d/%m/%Y %H:%M})"
@@ -784,5 +833,49 @@ class DispositivoConfiavel(models.Model):
     ultimo_uso = models.DateTimeField(null=True, blank=True)
     user_agent = models.CharField(max_length=255, blank=True)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['expira_em'], name='dispositivo_expira_idx'),
+        ]
+
     def __str__(self):
         return f"Dispositivo de {self.usuario}"
+
+
+class RegistroAuditoria(models.Model):
+    """Histórico de criação, alteração e exclusão dos modelos auditados.
+
+    Preenchido pelos sinais em core/signals.py. `alteracoes` guarda
+    {campo: [valor_antigo, valor_novo]}; na exclusão, o último estado.
+    """
+    ACAO_CRIACAO = 'criacao'
+    ACAO_ALTERACAO = 'alteracao'
+    ACAO_EXCLUSAO = 'exclusao'
+    ACAO_CHOICES = [
+        (ACAO_CRIACAO, 'Criação'),
+        (ACAO_ALTERACAO, 'Alteração'),
+        (ACAO_EXCLUSAO, 'Exclusão'),
+    ]
+
+    content_type = models.ForeignKey(ContentType, on_delete=models.PROTECT, db_index=False)
+    object_id = models.CharField(max_length=64)
+    representacao = models.CharField(max_length=255, blank=True)
+    acao = models.CharField(max_length=10, choices=ACAO_CHOICES)
+    alteracoes = models.JSONField(default=dict, encoder=DjangoJSONEncoder)
+    usuario = models.ForeignKey(
+        UsuarioBase, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='registros_auditoria',
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Registro de auditoria'
+        verbose_name_plural = 'Registros de auditoria'
+        ordering = ['-criado_em']
+        indexes = [
+            models.Index(fields=['content_type', 'object_id'], name='auditoria_objeto_idx'),
+            models.Index(fields=['criado_em'], name='auditoria_criado_em_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.get_acao_display()} {self.content_type.model}#{self.object_id}"
